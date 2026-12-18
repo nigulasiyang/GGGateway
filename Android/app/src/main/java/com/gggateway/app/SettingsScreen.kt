@@ -128,6 +128,7 @@ internal fun SettingsScreen(runtime: BridgeRuntime, nav: BridgeNavigation, confi
     val captureIndex by runtime.captures.summaries.collectAsStateWithLifecycle()
     val captureBytes = remember(captureIndex) { captureIndex.sumOf { it.byteSize } }
     val updateStatus by runtime.updateChecker.status.collectAsStateWithLifecycle()
+    val meowssiahState by runtime.meowssiah.state.collectAsStateWithLifecycle()
 
     var showReset by remember { mutableStateOf(false) }
     var recovering by remember { mutableStateOf(false) }
@@ -159,6 +160,13 @@ internal fun SettingsScreen(runtime: BridgeRuntime, nav: BridgeNavigation, confi
         buildSigningRetrySummary(support, config.signerMode, config.autoRetry, config.retryCount)
     }
     val quotaSummary = SettingsSummary(runtime.quotas.sourceLabelFor(quotaState))
+    val meowssiahSummary = remember(meowssiahState.enabled, meowssiahState.profileVersion) {
+        if (meowssiahState.enabled) {
+            SettingsSummary("已开启 · v${meowssiahState.profileVersion}", tone = SettingsTone.POSITIVE, showDot = true)
+        } else {
+            SettingsSummary("已关闭")
+        }
+    }
     val invocationSummary = remember(config.retainInvocations, invocationBytes) {
         buildRetainedDataSummary(config.retainInvocations, invocationBytes)
     }
@@ -229,6 +237,13 @@ internal fun SettingsScreen(runtime: BridgeRuntime, nav: BridgeNavigation, confi
                 title = "模型配额",
                 summary = quotaSummary,
                 onClick = { nav.open(Page.QuotaSettings) },
+            )
+            SettingsGroupDivider(hasIcon = true)
+            SettingsNavigationRow(
+                icon = BridgeIcons.Swap,
+                title = "Meowssiah 协议层",
+                summary = meowssiahSummary,
+                onClick = { nav.open(Page.SettingsMeowssiah) },
             )
         }
 

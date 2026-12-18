@@ -1,5 +1,6 @@
 package com.gggateway.gateway
 
+import com.gggateway.gateway.extensions.GatewayResponseInterceptor
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -105,6 +106,7 @@ internal class ResponseConversion(
     private val includeGrounding: Boolean,
     private val capture: Boolean,
     private val signatures: ThoughtSignatures,
+    private val interceptor: GatewayResponseInterceptor? = null,
 ) {
     private val id = "chatcmpl-" + UUID.randomUUID().toString().replace("-", "").take(24)
     private val created = Instant.now().epochSecond
@@ -152,7 +154,8 @@ internal class ResponseConversion(
         }
         if (!blocked) chunk.finishMessage?.let { finishMessage = it }
         val newGrounding = chunk.grounding?.let(grounding::add)
-        val parts = chunk.parts.map(::preparePart)
+        val rawParts = interceptor?.transformParts(chunk.parts, stream) ?: chunk.parts
+        val parts = rawParts.map(::preparePart)
         parts.forEach { part ->
             buffered?.append(part)
             citationsBuffer?.append(part)
@@ -176,6 +179,12 @@ internal class ResponseConversion(
         if (stream) when (protocol) {
             ApiProtocol.GEMINI -> Unit
             else -> {
+                val trailing = interceptor?.flushTrailingParts().orEmpty().map(::preparePart)
+                for (part in trailing) {
+                    buffered?.append(part)
+                    citationsBuffer?.append(part)
+                    openAIPart(part, emit)
+                }
                 startOpenAI(emit)
                 val citations = if (includeGrounding && citationsBuffer?.overflow == false) {
                     annotations(grounding.json(), citationsBuffer.result())
@@ -200,6 +209,10 @@ internal class ResponseConversion(
     }
 
     fun clientResponse(): JsonObject? {
+        if (!stream && buffered != null && !buffered.overflow) {
+            val trailing = interceptor?.flushTrailingParts().orEmpty().map(::preparePart)
+            trailing.forEach { buffered.append(it) }
+        }
         if (buffered?.overflow == true || buffered == null) return null
         val parts = buffered.result()
         return when (protocol) {
@@ -265,11 +278,14 @@ internal class ResponseConversion(
         return part["fileData"]["fileUri"].text
     }
 
-    private fun openAIStop() = when {
-        blocked -> "content_filter"
-        reason == "MAX_TOKENS" -> "length"
-        toolCount > 0 -> "tool_calls"
-        else -> "stop"
+    private fun openAIStop(): String {
+        val defaultReason = when {
+            blocked -> "content_filter"
+            reason == "MAX_TOKENS" -> "length"
+            toolCount > 0 -> "tool_calls"
+            else -> "stop"
+        }
+        return interceptor?.overrideOpenAiFinishReason(defaultReason) ?: defaultReason
     }
 
     private fun openAIUsage(usage: Usage?): JsonObject {

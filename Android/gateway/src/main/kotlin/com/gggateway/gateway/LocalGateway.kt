@@ -2,6 +2,7 @@
 
 package com.gggateway.gateway
 
+import com.gggateway.gateway.extensions.GatewayPluginRegistry
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -80,6 +81,7 @@ class LocalGateway(
     private val elapsedTime: () -> Long = { System.nanoTime() / 1_000_000L },
     private val sseKeepaliveIntervalMs: Long = 25_000L,
     private val ssePreHeaderKeepaliveMs: Long = 100_000L,
+    private val plugins: GatewayPluginRegistry = GatewayPluginRegistry.EMPTY,
 ) {
     private val lifecycle = Mutex()
     private val listeners = mutableListOf<EmbeddedServer<GatewayCioEngine, CIOApplicationEngine.Configuration>>()
@@ -328,7 +330,10 @@ class LocalGateway(
                 val safeName = diagnosticField(name, 256)
                 trace.update { it.copy(model = safeName, delivery = delivery.label) }
                 val spec = catalog.resolve(name) ?: throw GatewayFailure(404, "Unknown model: $safeName")
-                val body = RequestConversion.gemini(protocol, request, spec, signatures)
+                val pluginPipeline = plugins.openPipeline(protocol, request, spec)
+                val effectiveRequest = pluginPipeline.rewriteClientRequest(protocol, request, spec)
+                val convertedBody = RequestConversion.gemini(protocol, effectiveRequest, spec, signatures)
+                val body = pluginPipeline.rewriteGeminiRequest(protocol, request, convertedBody, spec)
                 val search = body["tools"].items.any { it["googleSearch"].present != null }
                 val wire = WireEncoder.encode(body, spec.model.name)
                 val thinkingConfig = body["generationConfig"]["thinkingConfig"]
@@ -342,7 +347,7 @@ class LocalGateway(
                     } }) }
                 trace.resolved(safeName, safeUpstreamModel, thinkingLevel ?: spec.thinking, thinkingDisabled)
                 val conversion = ResponseConversion(protocol, spec, delivery != Delivery.ONE, request["stream_options"]["include_usage"].boolean ?: true,
-                    search, capturesOn, signatures)
+                    search, capturesOn, signatures, pluginPipeline.responseInterceptor())
                 response = conversion
                 fun armDisconnect() {
                     disconnect?.dispose()

@@ -25,6 +25,9 @@ import com.gggateway.gateway.PlaygroundClient
 import com.gggateway.gateway.RawTrafficStore
 import com.gggateway.gateway.RuntimeLogStore
 import com.gggateway.gateway.StreamPower
+import com.gggateway.gateway.extensions.GatewayPluginRegistry
+import com.gggateway.gateway.extensions.MeowssiahPlugin
+import com.gggateway.gateway.extensions.MeowssiahStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +101,8 @@ class BridgeRuntime(val context: Context) {
     val invocations = InvocationStore(context.noBackupFilesDir.resolve("invocations"), config)
     val captures = RawTrafficStore(context.noBackupFilesDir.resolve("captures"), config)
     val quotas = ModelQuotaStore(context.noBackupFilesDir.resolve("model-quotas.json"))
+    val meowssiah = MeowssiahStore(context.noBackupFilesDir.resolve("extensions"))
+    val plugins = GatewayPluginRegistry(listOf(MeowssiahPlugin(meowssiah)))
     val signers: AndroidSignerPool = AndroidSignerPool(
         context,
         state,
@@ -115,7 +120,7 @@ class BridgeRuntime(val context: Context) {
         onRegionPaused = { message -> signers.pauseForRegion(message) },
     )
     val gateway = LocalGateway(state, client, invocations, logs, captures, RequestPower(context),
-        elapsedTime = SystemClock::elapsedRealtime)
+        elapsedTime = SystemClock::elapsedRealtime, plugins = plugins)
     val tunnel = CloudflareTunnelClient(
         localPortProvider = { gateway.boundPort },
         apiKeyProvider = { state.snapshot.config.apiKey },

@@ -8,6 +8,25 @@ kotlin {
     jvmToolchain(17)
 }
 
+val sharedMeowssiahProfile = layout.projectDirectory.file("../../shared/config/meowssiah-profile.json")
+val generatedExtensionResources = layout.buildDirectory.dir("generated/extensionResources")
+
+val prepareExtensionResources by tasks.registering(Sync::class) {
+    from(sharedMeowssiahProfile) {
+        into("com/gggateway/gateway/extensions")
+        rename { "default-meowssiah-profile.json" }
+    }
+    into(generatedExtensionResources)
+}
+
+sourceSets.named("main") {
+    resources.srcDir(generatedExtensionResources)
+}
+
+tasks.named("processResources") {
+    dependsOn(prepareExtensionResources)
+}
+
 dependencies {
     api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")

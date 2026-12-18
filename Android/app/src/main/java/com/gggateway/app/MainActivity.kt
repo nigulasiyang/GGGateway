@@ -101,7 +101,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.gggateway.app.extensions.MeowssiahSettingsScreen
 import com.gggateway.gateway.Account
+import com.gggateway.app.extensions.MeowssiahSettingsScreen
 import com.gggateway.gateway.AccountTier
 import com.gggateway.gateway.Appearance
 import com.gggateway.gateway.GatewayPhase
@@ -172,6 +174,7 @@ internal sealed interface Page {
     data object SettingsLogs : Page { override val title = "运行日志" }
     data object SettingsCaptures : Page { override val title = "请求与响应" }
     data object SettingsAbout : Page { override val title = "关于" }
+    data object SettingsMeowssiah : Page { override val title = "Meowssiah 协议层" }
     data object QuotaSettings : Page { override val title = "配额上限" }
     data class QuotaEdit(val upstreamModel: String, val tier: AccountTier) : Page { override val title = "编辑上限" }
 }
@@ -494,6 +497,7 @@ private fun BridgeApp(runtime: BridgeRuntime, nav: BridgeNavigation) {
                         Page.SettingsLogs -> SettingsLogsScreen(runtime, nav, settings.config)
                         Page.SettingsCaptures -> SettingsCapturesScreen(runtime, settings.config)
                         Page.SettingsAbout -> SettingsAboutScreen(runtime)
+                        Page.SettingsMeowssiah -> MeowssiahSettingsScreen(runtime.meowssiah, toast)
                         Page.QuotaSettings -> QuotaSettingsScreen(runtime, nav, catalogAccounts)
                         is Page.QuotaEdit -> QuotaEditScreen(runtime, nav, page)
                         null -> when (nav.tab) {
